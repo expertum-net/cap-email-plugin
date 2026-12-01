@@ -14,7 +14,7 @@ lifecycle events (INSERT, UPDATE) and dispatched via configurable email clients.
 
 ## Prerequisites
 
-- SAP CAP (`@sap/cds` >= 9)
+- SAP CAP (`@sap/cds` 9 or 10)
 - Node.js >= 22 (required for ESM + `@cap-js/cds-test` compatibility)
 - BTP Destination Service (for Microsoft Graph provider)
 
