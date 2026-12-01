@@ -186,6 +186,9 @@ npm install
 npm test
 ```
 
+The lockfile pins the `@sap/cds` 10 toolchain, so local runs test against cds 10. CI runs the test suite on both
+supported majors (cds 9 and cds 10).
+
 ### Test App
 
 A minimal CAP application lives at `test/test-app/` for testing the plugin end-to-end. It depends on the plugin via
