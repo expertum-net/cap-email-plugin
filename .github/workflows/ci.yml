@@ -19,13 +19,32 @@ jobs:
       - run: npx tsc --noEmit
 
   test:
+    name: test (cds ${{ matrix.cds }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        cds: [9, 10]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm ci --workspaces=false
+      - name: Install the locked cds 10 toolchain
+        if: matrix.cds == 10
+        run: npm ci --workspaces=false
+      # One lockfile cannot hold both majors (@cap-js/sqlite 2 needs cds 9, @cap-js/sqlite 3 needs cds 10).
+      # The cds 9 lane therefore drops the lockfile and resolves the newest cds 9 toolchain.
+      - name: Install the newest cds 9 toolchain
+        if: matrix.cds == 9
+        run: |
+          rm package-lock.json
+          npm pkg delete workspaces
+          npm pkg set "devDependencies.@sap/cds=^9" "devDependencies.@sap/cds-dk=^9" "devDependencies.@cap-js/sqlite=^2"
+          npm install
+      - name: Verify the cds major under test
+        run: |
+          node -e "const v = require('@sap/cds/package.json').version; console.log('@sap/cds', v); if (!v.startsWith('${{ matrix.cds }}.')) process.exit(1);"
       - run: cd test/test-app && npm install
       - run: npx @cap-js/cds-typer "*" --outputDirectory @cds-models
       - run: npm test
