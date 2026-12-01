@@ -71,7 +71,7 @@ describe("@email.rollback transaction behavior", () => {
       expect(logs).toHaveLength(0);
     });
 
-    it("persists UPDATE even when email sending fails (after handler limitation)", async () => {
+    it("rolls back UPDATE when email sending fails", async () => {
       // Create ticket with condition NOT met (OPEN)
       const { data } = await POST(
         "/odata/v4/test/Tickets",
@@ -82,8 +82,29 @@ describe("@email.rollback transaction behavior", () => {
       await DELETE.from(EmailLog_);
       stubSendEmailToFail();
 
-      // UPDATE to RESOLVED triggers condition match + email failure
-      // CAP after handlers for UPDATE do not roll back the transaction
+      // The payload carries the recipient field, so the email is attempted and fails
+      const res = await PATCH(
+        `/odata/v4/test/Tickets(${data.ID})`,
+        { status: "RESOLVED", contactEmail: "bob@example.com" },
+        { auth, validateStatus: () => true },
+      );
+      expect(res.status).toBe(500);
+
+      const { data: ticket } = await GET(`/odata/v4/test/Tickets(${data.ID})`, { auth });
+      expect(ticket.status).toBe("OPEN");
+    });
+
+    it("persists UPDATE without attempting an email when the payload lacks the recipient field", async () => {
+      const { data } = await POST(
+        "/odata/v4/test/Tickets",
+        { ticketNumber: "TKT-UPD-PARTIAL", status: "OPEN", contactEmail: "bob@example.com" },
+        { auth },
+      );
+
+      await DELETE.from(EmailLog_);
+      stubSendEmailToFail();
+
+      // Only the sent fields are available on UPDATE, so no recipient resolves and nothing is sent
       const res = await PATCH(
         `/odata/v4/test/Tickets(${data.ID})`,
         { status: "RESOLVED" },
@@ -91,7 +112,6 @@ describe("@email.rollback transaction behavior", () => {
       );
       expect(res.status).toBe(200);
 
-      // UPDATE persists despite email failure
       const { data: ticket } = await GET(`/odata/v4/test/Tickets(${data.ID})`, { auth });
       expect(ticket.status).toBe("RESOLVED");
     });
