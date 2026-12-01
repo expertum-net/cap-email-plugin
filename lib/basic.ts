@@ -22,8 +22,10 @@ export default class EmailService extends cds.Service implements IEmailService {
         continue;
       }
 
-      srv.after(event, entity.name, async (_data: unknown, req: cds.Request) => {
-        const rows = Array.isArray(_data) ? _data : [_data];
+      // Since cds 10 the handler result only carries generated keys (CREATE) or is empty (UPDATE),
+      // so the written row is read from req.data.
+      srv.after(event, entity.name, async (_results: unknown, req: cds.Request): Promise<void> => {
+        const rows = Array.isArray(req.data) ? req.data : [req.data];
 
         for (const data of rows as Record<string, unknown>[]) {
           if (!data || typeof data !== "object") {

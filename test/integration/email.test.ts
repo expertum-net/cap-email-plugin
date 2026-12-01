@@ -1,8 +1,12 @@
 import cds from "@sap/cds";
 import path from "node:path";
 import { EmailLog, EmailLog_ } from "#cds-models/expertum/cap/email";
+import type EmailService from "../../lib/basic.js";
+import type { EmailPayload } from "../../lib/types.js";
 
 const { POST, PATCH } = cds.test(path.resolve(import.meta.dirname, "../test-app"));
+
+const UUID_PATTERN = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
 describe("email plugin (integration)", () => {
   afterEach(async () => {
@@ -143,6 +147,29 @@ describe("email plugin (integration)", () => {
       expect(log.status).toBe("sent");
       expect(log.subject).toContain("&lt;script&gt;");
       expect(log.subject).not.toContain("<script>");
+    });
+
+    it("renders body placeholders for a static recipient entity (Alerts)", async () => {
+      const emailService = (await cds.connect.to("email")) as EmailService;
+      const originalDispatchEmail = emailService.dispatchEmail;
+      const bodies: string[] = [];
+      emailService.dispatchEmail = async (payload: EmailPayload): Promise<void> => {
+        bodies.push(payload.body);
+      };
+
+      try {
+        await POST(
+          "/odata/v4/test/Alerts",
+          { message: "Disk usage critical", severity: "HIGH" },
+          { auth: { username: "alice", password: "" } },
+        );
+      } finally {
+        emailService.dispatchEmail = originalDispatchEmail;
+      }
+
+      expect(bodies).toHaveLength(1);
+      expect(bodies[0]).toContain("Severity: HIGH");
+      expect(bodies[0]).toContain("Disk usage critical");
     });
 
     it("renders subject placeholders for Tickets", async () => {
@@ -322,6 +349,67 @@ describe("email plugin (integration)", () => {
       const logs = await SELECT.from(EmailLog);
       expect(logs).toHaveLength(3);
       expect(logs.every((l) => l.status === "sent")).toBe(true);
+    });
+  });
+
+  describe("programmatic writes (srv.run)", () => {
+    it("sends email for a single-entry INSERT with data from the written row", async () => {
+      const { TestService } = cds.services;
+      const { Tickets } = TestService.entities;
+
+      await TestService.run(
+        INSERT.into(Tickets).entries({
+          ticketNumber: "TKT-RUN-1",
+          status: "RESOLVED",
+          contactEmail: "bob@example.com",
+        }),
+      );
+
+      const logs = await SELECT.from(EmailLog);
+      expect(logs).toHaveLength(1);
+      expect(logs[0]).toMatchObject({
+        recipient: ["bob@example.com"],
+        subject: "Ticket TKT-RUN-1 — RESOLVED",
+        status: "sent",
+      });
+      expect(logs[0].entityKey).toMatch(UUID_PATTERN);
+    });
+
+    it("sends one email per row for a multi-entry INSERT", async () => {
+      const { TestService } = cds.services;
+      const { Tickets } = TestService.entities;
+
+      await TestService.run(
+        INSERT.into(Tickets).entries([
+          { ticketNumber: "TKT-RUN-2", status: "RESOLVED", contactEmail: "bob@example.com" },
+          { ticketNumber: "TKT-RUN-3", status: "RESOLVED", contactEmail: "carol@example.com" },
+          { ticketNumber: "TKT-RUN-4", status: "OPEN", contactEmail: "dave@example.com" },
+        ]),
+      );
+
+      const logs = await SELECT.from(EmailLog).orderBy("subject");
+      expect(logs.map((log) => log.subject)).toEqual(["Ticket TKT-RUN-2 — RESOLVED", "Ticket TKT-RUN-3 — RESOLVED"]);
+      expect(logs.map((log) => log.recipient)).toEqual([["bob@example.com"], ["carol@example.com"]]);
+    });
+
+    it("sends email for an UPDATE by key", async () => {
+      const { TestService } = cds.services;
+      const { Tickets } = TestService.entities;
+      const ID = cds.utils.uuid();
+
+      await TestService.run(
+        INSERT.into(Tickets).entries({
+          ID,
+          ticketNumber: "TKT-RUN-5",
+          status: "OPEN",
+          contactEmail: "bob@example.com",
+        }),
+      );
+      await TestService.run(UPDATE(Tickets, ID).with({ status: "RESOLVED", contactEmail: "bob@example.com" }));
+
+      const logs = await SELECT.from(EmailLog);
+      expect(logs).toHaveLength(1);
+      expect(logs[0]).toMatchObject({ recipient: ["bob@example.com"], entityKey: ID, status: "sent" });
     });
   });
 

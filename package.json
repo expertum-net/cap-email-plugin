@@ -1,6 +1,6 @@
 {
   "name": "@expertum/cap-email-plugin",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "SAP CAP plugin for annotation-driven email automation",
   "type": "module",
   "license": "Apache-2.0",
@@ -50,7 +50,7 @@
     "node": ">=22"
   },
   "peerDependencies": {
-    "@sap/cds": ">=9",
+    "@sap/cds": ">=9 <11",
     "@sap-cloud-sdk/http-client": "^4",
     "@sap-cloud-sdk/resilience": "^4"
   },
