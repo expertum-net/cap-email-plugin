@@ -188,6 +188,12 @@ project-root/
 
 Placeholders are replaced with the corresponding entity field values. Missing fields resolve to an empty string.
 
+The values come from the data of the write request (`req.data`), not from a database read. Two consequences:
+
+- Fields that the database fills in, such as `createdAt` and `createdBy` from the `managed` aspect, are not available.
+- On `UPDATE`, only the fields that were sent in the request (plus the key) are available. The same applies to
+  `recipientField` and `condition`: if the field they refer to is not part of the update, it counts as missing.
+
 ## Full Example
 
 ```jsonc
